@@ -91,12 +91,22 @@ describe('ProjectPicker: OS-native folder chooser', () => {
     fireEvent.click(await screen.findByRole('button', { name: BUTTON_NAME }))
 
     await waitFor(() => expect(onSelect).toHaveBeenCalledWith('/home/u/chosen'))
-    // The bridge is asked with no arguments: the renderer chooses no dialog options.
+    // The dialog starts in the folder the picker lists; that is all the bridge is told.
     expect(bridge.pick).toHaveBeenCalledTimes(1)
-    expect(bridge.pick).toHaveBeenCalledWith()
+    expect(bridge.pick).toHaveBeenCalledWith('/home/u')
     // The same listing a typed path takes vouches for the folder before it is used.
     expect(api.browseDirs).toHaveBeenCalledWith('/home/u/chosen')
     expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+
+  it("starts the dialog in the caller's folder while its listing has not landed", async () => {
+    const bridge = installBridge({ picked: null })
+    vi.mocked(api.browseDirs).mockImplementation(() => new Promise(() => {}))
+    renderWithProviders(
+      <ProjectPicker open={true} onOpenChange={vi.fn()} anchorRect={rect(100, 50)} onSelect={vi.fn()} startPath="/home/u/projA" />,
+    )
+    fireEvent.click(await screen.findByRole('button', { name: BUTTON_NAME }))
+    await waitFor(() => expect(bridge.pick).toHaveBeenCalledWith('/home/u/projA'))
   })
 
   it('keeps the picker open and unchanged when the dialog is cancelled', async () => {

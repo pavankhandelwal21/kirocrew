@@ -611,7 +611,8 @@ export default function ProjectPicker({ open, onOpenChange, anchorRef, anchorRec
     setNativePickError(null)
     const gen = openGen.current
     const current = () => openGen.current === gen
-    pickFolderNatively().then(result => {
+    // Start the dialog where the picker is: the folder Browse lists, else the caller's selection.
+    pickFolderNatively(browsePath || startPathRef.current).then(result => {
       if (!current()) return
       if (result.status === 'failed') {
         setNativePickError({ message: i18nT('components.projectPicker.system_folder_picker_failed') })
