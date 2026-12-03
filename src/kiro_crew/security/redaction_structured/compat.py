@@ -69,6 +69,7 @@ from typing import TYPE_CHECKING
 import kiro_crew.security.redaction as redaction
 from kiro_crew.default_ignorable import DEFAULT_IGNORABLE, DEFAULT_IGNORABLE_RUN_RE
 from kiro_crew.security.redaction_structured import charsets
+from kiro_crew.terminal_safe import CONTROL_RE, TERMINAL_CODE_RE
 
 if TYPE_CHECKING:
     from kiro_crew.security.redaction_structured.model import Hit
@@ -192,10 +193,13 @@ def look_behind(
     URL the outbound check reads, a rewritten copy) reads that text alone.
     ``armour_from`` (an offset in ``window``, negative inside ``context``) is where
     the last committed private-key block's END line ends: the scan for private-key
-    blocks starts there, as whole text resumes it.
+    blocks starts there, as whole text resumes it, also when nothing is left of
+    ``context`` and ``ahead`` in the reading at hand.
     """
     token = _LOOK_BEHIND.set(
-        (context, window, armour_from, ahead, kept) if context or ahead or kept else None
+        (context, window, armour_from, ahead, kept)
+        if context or ahead or kept or armour_from
+        else None
     )
     try:
         yield
@@ -433,7 +437,10 @@ def ends_word(c: str) -> bool:
     ASCII letter (``ſ`` reads as ``s`` under :func:`.charsets.ascii_lower` and a
     case-blind regex) can, so it stays inside the word. So does a default-ignorable
     character (``U+200B``): it renders as nothing, and the credential plan reads a
-    token through it."""
+    token through it. So does a control character that plan reads past
+    (:data:`kiro_crew.terminal_safe.CONTROL_RE`), a blank by ``str.isspace`` or not."""
+    if CONTROL_RE.match(c):
+        return False
     if c.isspace():
         return True
     if c.isascii() or ord(c) in DEFAULT_IGNORABLE:
@@ -469,13 +476,23 @@ def closer_end(buf: str, end: int) -> int:
     return end
 
 
-#: Every ASCII character :func:`ends_word` accepts (each one ``str.isspace`` accepts).
-#: Any other ASCII character stays inside a word.
-_ASCII_BLANKS = " \n\t\r\x0b\x0c\x1c\x1d\x1e\x1f"
+#: Every ASCII character :func:`ends_word` accepts: the ones ``str.isspace`` accepts,
+#: less the control characters the credential plan reads past. Any other ASCII
+#: character stays inside a word.
+_ASCII_BLANKS = " \n\t\r"
+#: What a terminal control code starts with, and the characters that end one where it
+#: stands (:mod:`kiro_crew.terminal_safe`): a code lies within one stretch between them.
+_CODE_STARTS = "\x1b\x90\x98\x9b\x9d\x9e\x9f"
+_CODE_STOPS = "\x00\t\n\r"
 
 
 def _last_word_end(buf: str, end: int | None = None) -> int:
-    """The index of the last character of ``buf[:end]`` that :func:`ends_word`, or -1.
+    """The index of the last character of ``buf[:end]`` that ends a word, or -1.
+
+    A character ends a word when :func:`ends_word` and it is not part of a terminal
+    control code (a blank in a window title, say): the credential plan reads a token
+    through a whole code, so a commit that ended inside one would send the token's
+    first half before the plan could read the token whole.
 
     The stream asks this of its whole buffer on every feed, and a long run with no
     blank (a key body, a base64 line) is common, so no character is checked one at
@@ -484,6 +501,23 @@ def _last_word_end(buf: str, end: int | None = None) -> int:
     backwards from ``end`` skip any slice ``str.isascii`` accepts, and check the
     others a character at a time: the work stays linear in the distance walked back."""
     hi = len(buf) if end is None else end
+    # The codes of one stretch are read once: ``at`` only moves back.
+    line = hi + 1
+    codes: list[tuple[int, int]] = []
+    while True:
+        at = _last_blank(buf, hi)
+        if at == -1 or buf[at] in _CODE_STOPS:
+            return at
+        if at < line:
+            line, codes = _codes_before(buf, at)
+        i = bisect.bisect_right(codes, (at, len(buf))) - 1
+        if i < 0 or codes[i][1] <= at:
+            return at
+        hi = codes[i][0]
+
+
+def _last_blank(buf: str, hi: int) -> int:
+    """The index of the last character of ``buf[:hi]`` that :func:`ends_word`, or -1."""
     blank = -1
     for c in _ASCII_BLANKS:
         blank = max(blank, buf.rfind(c, blank + 1, hi))
@@ -496,6 +530,26 @@ def _last_word_end(buf: str, end: int | None = None) -> int:
                     return i
         hi, size = lo, size * 2
     return blank
+
+
+def _codes_before(buf: str, at: int) -> tuple[int, list[tuple[int, int]]]:
+    """``(line, codes)``: where the stretch that holds ``buf[at]`` starts, and the spans
+    of the terminal control codes in it that start at or before *at*.
+
+    A code ends at a tab, a line break or a NUL, so the stretch starts after the last of
+    those before *at*, and it is read from its first character that starts a code, only
+    when it has one. A code still open at the end of ``buf`` runs to there: its end may
+    be in the next chunk.
+    """
+    line = 1 + max(buf.rfind(stop, 0, at) for stop in _CODE_STOPS)
+    first = min((p for p in (buf.find(c, line, at) for c in _CODE_STARTS) if p != -1), default=-1)
+    codes: list[tuple[int, int]] = []
+    if first != -1:
+        for code in TERMINAL_CODE_RE.finditer(buf, first):
+            if code.start() > at:
+                break
+            codes.append(code.span())
+    return line, codes
 
 
 def _tail_cut(buf: str, base: int, cut: int) -> int:
