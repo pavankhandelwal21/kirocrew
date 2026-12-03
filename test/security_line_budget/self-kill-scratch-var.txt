@@ -1,0 +1,2 @@
++36
+The self-kill floor reads the session scratch variable (`$KIROCREW_SCRATCH`) as a variable, not as the product's name: a new module with the one masking helper, and two lines in `argv_floor_self` that call it. The floor itself is untouched.
