@@ -7928,6 +7928,14 @@
       "updated": "Leçon mise à jour : {{rule}}",
       "review": "Voir les leçons"
     },
+    "pinnedMemoryChanged": {
+      "pinned": "Épinglé : {{text}}",
+      "unpinned": "Désépinglé : {{text}}",
+      "deleted": "Un souvenir épinglé a été supprimé. Il n’est plus envoyé.",
+      "replaced": "Une leçon épinglée a été remplacée. La nouvelle est épinglée à sa place.",
+      "expired": "Un souvenir épinglé a expiré. Il est envoyé jusqu’à ce que tu le désépingles.",
+      "left_out": "Tous les souvenirs épinglés ne tiennent pas, ceux-ci ne sont pas envoyés : {{text}}. Désépingle-en quelques-uns pour les envoyer."
+    },
     "selfChange": {
       "changed_display_name": "{{name}} a changé de nom",
       "changed_description": "{{name}} a mis à jour sa description",

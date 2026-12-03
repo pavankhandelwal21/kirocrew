@@ -7928,6 +7928,14 @@
       "updated": "Lección actualizada: {{rule}}",
       "review": "Revisar lecciones"
     },
+    "pinnedMemoryChanged": {
+      "pinned": "Fijado: {{text}}",
+      "unpinned": "Ya no está fijado: {{text}}",
+      "deleted": "Se eliminó un recuerdo fijado. Ya no se envía.",
+      "replaced": "Se sustituyó una lección fijada. Ahora está fijada la nueva.",
+      "expired": "Un recuerdo fijado caducó. Se sigue enviando hasta que lo desfijes.",
+      "left_out": "No caben todos los recuerdos fijados, así que estos no se envían: {{text}}. Desfija algunos para enviarlos."
+    },
     "selfChange": {
       "changed_display_name": "{{name}} cambió su nombre",
       "changed_description": "{{name}} actualizó su descripción",

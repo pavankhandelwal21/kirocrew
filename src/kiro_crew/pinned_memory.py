@@ -56,8 +56,14 @@ KINDS: Final = ("fact", "directive", "episode")
 #: Kinds sent under the lessons context group, and under the memory group.
 LESSON_KINDS: Final = frozenset({"directive"})
 MEMORY_KINDS: Final = frozenset({"fact", "episode"})
-#: ``meta.kind`` of a notice row a send gives in the chat.
+#: ``meta.kind`` of a row pinned memory gives in the chat: a pin, an unpin, or a
+#: notice a send gives.
 NOTICE_KIND: Final = "pinned_memory_notice"
+#: The role and class of those rows: a ``card`` of surface ``pinned``, which the
+#: dashboard draws as the saved-lesson pill. Rows written before as ``notice`` rows
+#: still read as notices.
+ROW_ROLE: Final = "card"
+ROW_CLASS: Final = "msg msg-card"
 #: Why a notice was given; each is also kept in a pin's ``said`` so it is given once.
 SAID_DELETED: Final = "deleted"
 SAID_REPLACED: Final = "replaced"
@@ -86,9 +92,9 @@ _BLOCK_INTRO: Final = (
 
 #: The notice each reason gives, in the language the transcript's other notices use.
 _NOTICES: Final = {
-    SAID_DELETED: "A pinned memory was deleted, so it is no longer pinned.",
-    SAID_REPLACED: "A pinned lesson was replaced by a newer one; the newer one is pinned now.",
-    SAID_EXPIRED: "A pinned memory has expired. It is still sent because it is pinned.",
+    SAID_DELETED: "A pinned memory was deleted. It is no longer sent.",
+    SAID_REPLACED: "A pinned lesson was replaced. The new one is pinned instead.",
+    SAID_EXPIRED: "A pinned memory expired. It is still sent until you unpin it.",
 }
 #: The one line a full block gives, naming the pins it left out.
 _LEFT_OUT_NOTICE: Final = (
@@ -405,6 +411,16 @@ def life_for_pin(vectors: Any, kind: str, record_id: str) -> str:
     return token
 
 
+def row_text(kind: str, record_id: str, sent: str) -> str:
+    """What a chat row shows of a memory whose sent text is *sent*.
+
+    The agent gets a fact as ``key: value``; a person reads the value alone, as the
+    Memory page shows it.
+    """
+    prefix = f"{record_id}: "
+    return sent[len(prefix) :] if kind == "fact" and sent.startswith(prefix) else sent
+
+
 def entry_text(kind: str, record_id: str, stored: object) -> str:
     """The text a block sends for a record of *kind* whose stored value is *stored*.
 
@@ -430,37 +446,65 @@ def set_notice_sink(sink: NoticeSink | None) -> None:
     _notice_sink = sink
 
 
-def notice_meta(reason: str, pin: Pin) -> dict[str, Any]:
-    return {"kind": NOTICE_KIND, "reason": reason, "memory": {"kind": pin.kind, "id": pin.id}}
+def row_meta(
+    session_key: str, reason: str, *, text: str = "", pin: Pin | None = None
+) -> dict[str, Any]:
+    """The meta of one pinned-memory row: its kind and reason, and its ``pinned`` card.
+
+    *reason* is ``pinned``, ``unpinned`` or a ``SAID_*`` reason; *text* is the memory's
+    first characters for a pin or an unpin. The row's own text is the English line
+    shown wherever a card is not drawn.
+    """
+    from kiro_crew.dashboard.chat_cards import pinned_memory_card
+
+    meta: dict[str, Any] = {
+        "kind": NOTICE_KIND,
+        "reason": reason,
+        "card": pinned_memory_card(session_key.removeprefix("dashboard:"), reason, text),
+    }
+    if pin is not None:
+        meta["memory"] = {"kind": pin.kind, "id": pin.id}
+    return meta
 
 
 def _say(session_key: str, reason: str, pin: Pin, log: Any) -> None:
     """Give the notice for *reason* in the chat. Never raises."""
-    _give(session_key, _NOTICES[reason], notice_meta(reason, pin), log)
+    _give(session_key, _NOTICES[reason], reason, log, pin=pin)
 
 
 def _say_left_out(session_key: str, left: list[tuple[Pin, Record]], log: Any) -> None:
     """Give the one line naming the pins a full block left out. Never raises."""
-    names = ", ".join(f"“{_quote(record.text)}”" for _pin, record in left)
-    meta = {
-        "kind": NOTICE_KIND,
-        "reason": SAID_LEFT_OUT,
-        "memories": [{"kind": pin.kind, "id": pin.id} for pin, _record in left],
-    }
-    _give(session_key, _LEFT_OUT_NOTICE.format(names=names), meta, log)
+    names = ", ".join(
+        f"“{_quote(row_text(pin.kind, pin.id, record.text))}”" for pin, record in left
+    )
+    memories = [{"kind": pin.kind, "id": pin.id} for pin, _record in left]
+    text = _LEFT_OUT_NOTICE.format(names=names)
+    _give(session_key, text, SAID_LEFT_OUT, log, card_text=names, memories=memories)
 
 
 def _quote(text: str) -> str:
     return text if len(text) <= _LEFT_OUT_QUOTE else text[: _LEFT_OUT_QUOTE - 1] + "…"
 
 
-def _give(session_key: str, text: str, meta: dict[str, Any], log: Any) -> None:
+def _give(
+    session_key: str,
+    text: str,
+    reason: str,
+    log: Any,
+    *,
+    pin: Pin | None = None,
+    card_text: str = "",
+    memories: list[dict[str, str]] | None = None,
+) -> None:
     """Append one notice row, through the dashboard's sink when it takes it."""
     try:
+        meta = row_meta(session_key, reason, text=card_text, pin=pin)
+        if memories is not None:
+            meta["memories"] = memories
         sink = _notice_sink
         if sink is not None and sink(session_key, text, meta):
             return
-        _log(log).append(session_key, "notice", text, cls="msg msg-info", extra_meta=meta)
+        _log(log).append(session_key, ROW_ROLE, text, cls=ROW_CLASS, extra_meta=meta)
     except Exception:
         logger.warning("pinned memory: notice for %s not given", session_key, exc_info=True)
 

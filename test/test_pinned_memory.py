@@ -70,7 +70,8 @@ class _Log:
         return [
             r["meta"]["reason"]
             for r in self.rows.get(key, [])
-            if r["meta"].get("kind") == pm.NOTICE_KIND and r["meta"].get("reason") != "changed"
+            if r["meta"].get("kind") == pm.NOTICE_KIND
+            and r["meta"].get("reason") not in ("pinned", "unpinned")
         ]
 
 
@@ -717,9 +718,7 @@ class TestNoticeSink:
             assert sink(_KEY, "t", {}) is False
 
         asyncio.run(_run())
-        assert [(role, meta) for _slot, role, meta in seen] == [
-            ("notice", {"kind": pm.NOTICE_KIND})
-        ]
+        assert [(role, meta) for _slot, role, meta in seen] == [("card", {"kind": pm.NOTICE_KIND})]
 
 
 class TestFreshSessionStart:
@@ -898,7 +897,8 @@ def _shown_rows(world) -> list[str]:
     return [
         r["content"]
         for r in world.log.rows.get(_KEY, [])
-        if r["meta"].get("kind") == pm.NOTICE_KIND and r["meta"].get("reason") == "changed"
+        if r["meta"].get("kind") == pm.NOTICE_KIND
+        and r["meta"].get("reason") in ("pinned", "unpinned")
     ]
 
 
@@ -1409,3 +1409,17 @@ class TestLocalReviewRound1:
         body = {"op": "remember_and_pin", "kind": "fact", "content": "The staging host is s2."}
         assert _route_call(world, monkeypatch, body)["reason"] == "writes_off"
         assert threads and threading.get_ident() not in threads
+
+
+def test_a_chat_row_shows_a_fact_by_its_value_and_other_kinds_whole():
+    assert pm.row_text("fact", "user.target", "user.target: staging-2") == "staging-2"
+    assert pm.row_text("directive", "lesson.a", "lesson.a: x") == "lesson.a: x"
+    assert pm.row_text("fact", "user.target", "staging-2") == "staging-2"
+
+
+def test_a_left_out_card_keeps_every_name_and_other_cards_stay_short():
+    from kiro_crew.dashboard.chat_cards import pinned_memory_card
+
+    names = ", ".join(f"“memory number {n} with a forty-char label”" for n in range(20))
+    assert pinned_memory_card("chat-1", "left_out", names)["text"] == names
+    assert len(pinned_memory_card("chat-1", "pinned", names)["text"]) <= 300

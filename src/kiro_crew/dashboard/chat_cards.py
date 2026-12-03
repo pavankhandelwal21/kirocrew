@@ -42,6 +42,9 @@ SURFACE_GUIDE = "guide"
 SURFACE_SELF = "self"
 #: A lesson the agent just saved (``learn_add``), with a link to review it.
 SURFACE_LESSON = "lesson"
+#: A change to a chat's pinned memory: a memory pinned or unpinned, or one the chat
+#: is told about (deleted, replaced, expired, left out of a full block). Nothing to press.
+SURFACE_PINNED = "pinned"
 
 #: The status a proposal is born with, per surface.
 _PROPOSED = {SURFACE_CHANGE: "pending", SURFACE_GUIDE: "offered"}
@@ -469,6 +472,10 @@ def record_self_change_status(state: Any, change: dict[str, Any]) -> None:
 # ── lessons ──
 
 _LESSON_RULE_MAX = 300
+#: A left-out line names every pin the send left out, each at most 40 characters.
+# shortcut: names past this many characters (about 90 pins) are cut with the
+# ellipsis; carry the names as a list if a set that large becomes real.
+_LEFT_OUT_TEXT_MAX = 4_000
 # A semantic lesson key as ``vector_memory._lesson_key`` writes it. The row is
 # agent-writable, so only this shape is ever handed to the dashboard as a link.
 _LESSON_KEY_RE = re.compile(r"lesson\.[0-9a-f]{12,64}")
@@ -517,3 +524,25 @@ def record_lesson_saved(
         _append_row(slot, f"Lesson {'updated' if status == 'enriched' else 'saved'}: {text}", meta)
     except Exception:
         logger.warning("could not record a saved lesson in its conversation", exc_info=True)
+
+
+#: The changes a ``pinned`` row draws: the two a person or agent makes, then the
+#: ones a send tells the chat about (``pinned_memory.SAID_*``).
+PINNED_STATUSES = frozenset({"pinned", "unpinned", "deleted", "replaced", "expired", "left_out"})
+
+
+def pinned_memory_card(slot_key: str, status: str, text: str = "") -> dict[str, Any]:
+    """The ``card`` part of a pinned-memory row: which change, and the memory it names.
+
+    Display only, like a ``lesson`` row: one row per change, *text* (the memory's
+    first characters for ``pinned`` and ``unpinned``, the left-out memories' for
+    ``left_out``) redacted, single-line and
+    bounded. The pins themselves live in the transcript's metadata line.
+    """
+    return _row_meta(
+        SURFACE_PINNED,
+        uuid.uuid4().hex[:16],
+        slot_key,
+        status=status if status in PINNED_STATUSES else None,
+        text=_clean(text, _LEFT_OUT_TEXT_MAX if status == "left_out" else _LESSON_RULE_MAX),
+    )["card"]

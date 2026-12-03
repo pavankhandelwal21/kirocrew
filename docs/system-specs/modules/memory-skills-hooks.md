@@ -5635,7 +5635,9 @@ pin anything.
   the pin as deleted. A record whose validity window
   closed, or one retired with status `expired`, is still sent, because a person pinned it; so is a directive scoped to another
   repository. Each of these (deleted, replaced, expired) is said once in the
-  chat as a `notice` row (`meta.kind = "pinned_memory_notice"`), and the reason is kept in
+  chat as a `card` row of surface `pinned` (`meta.kind = "pinned_memory_notice"`,
+  `meta.reason` the reason, `meta.card` from `chat_cards.pinned_memory_card` with
+  `status` the reason; `pinned_memory.row_meta`), and the reason is kept in
   the pin's `said` list so a later send does not repeat it; a reason that stops holding
   is cleared, so it is said again if it comes back. The send writes the list first and
   gives the notices only when that write landed. A send runs on a prompt-build thread,
@@ -5648,7 +5650,8 @@ pin anything.
   one guard is the whole block, `HARD_CHARS` (30,000, under the 37,000
   rule budget): when the pins together pass it, the most recently pinned that fit are
   sent, in pin order (`_fit`), and each pin left out is marked `left_out` in its `said`
-  list. One `notice` row (`reason` `left_out`, `memories` the pins left out) names them
+  list. One `card` row of surface `pinned` (`reason` and card `status` `left_out`,
+  `memories` the pins left out, card `text` their names) names them
   by their first 40 characters and asks to unpin some; it is given again only when a
   pin not left out before is left out, and a pin that fits again loses the mark. A
   memory larger than the whole block does not fit and is named like any other.
@@ -5681,8 +5684,13 @@ pin anything.
   its text dedup matches (`episodic_write.duplicate_episode_id`) is pinned and the answer
   says it already existed; when the match was by similarity and cannot be named, the
   answer says it already exists and to pin it by its id. Every pin and unpin appends one
-  display-only `notice` row for the person (through the live window on the loop, else
-  appended to the transcript off the loop); the state is the metadata line. A chat
+  display-only `card` row of surface `pinned` for the person, `status` `pinned` or
+  `unpinned` and `text` the memory's first 80 characters (through the live window on
+  the loop, else appended to the transcript off the loop); the state is the metadata
+  line. The dashboard draws every `pinned` row as the saved-lesson pill
+  (`cards/LessonSavedRow.PinnedMemoryRow`), with nothing to press; the row's text is
+  the English line wherever no card is drawn, and a `notice` row written before the
+  card still reads as a notice. A chat
   whose slot saves elsewhere (an unbound channel slot: session `dashboard:<name>`,
   transcript the channel file, `slot_history_key`) is refused first as
   `unsupported_chat`, with nothing read or written. Modes are those of *Mode, right

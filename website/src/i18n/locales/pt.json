@@ -7928,6 +7928,14 @@
       "updated": "Lição atualizada: {{rule}}",
       "review": "Revisar lições"
     },
+    "pinnedMemoryChanged": {
+      "pinned": "Fixado: {{text}}",
+      "unpinned": "Desafixado: {{text}}",
+      "deleted": "Uma memória fixada foi apagada. Ela não é mais enviada.",
+      "replaced": "Uma lição fixada foi substituída. Agora a nova está fixada.",
+      "expired": "Uma memória fixada expirou. Ela continua sendo enviada até você desafixá-la.",
+      "left_out": "Nem todas as memórias fixadas cabem, então estas não são enviadas: {{text}}. Desafixe algumas para enviá-las."
+    },
     "selfChange": {
       "changed_display_name": "{{name}} mudou de nome",
       "changed_description": "{{name}} atualizou a descrição",

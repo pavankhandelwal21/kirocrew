@@ -12,7 +12,8 @@ import { Provider } from 'react-redux'
 import { store as reduxStore } from '../store'
 import '../api/client'
 import { i18nT } from '../i18n/t'
-import ConversationCard, { readLessonSavedRef } from './ConversationCard'
+import ConversationCard, { readLessonSavedRef, readPinnedMemoryRef } from './ConversationCard'
+import { defaultMessageRenderers, resolveRenderer } from '../app-sdk/messageRenderers'
 import { LESSONS_ROUTE, lessonsRoute } from './LessonSavedRow'
 import type { ChatMessage } from '../types'
 
@@ -136,5 +137,66 @@ describe('the row', () => {
   it('draws nothing for a malformed lesson row', () => {
     renderRow(row({ rule: 42 }))
     expect(screen.queryByTestId('lesson-saved-row')).toBeNull()
+  })
+})
+
+function pinnedRow(card: Record<string, unknown>): ChatMessage {
+  return {
+    role: 'card',
+    content: 'Pinned: reply in Chinese',
+    cls: 'msg msg-card',
+    ts: '2026-12-03T10:00:00Z',
+    meta: { mid: 'm-2', kind: 'pinned_memory_notice', card: { surface: 'pinned', id: 'p1', slot: SLOT, text: 'reply in Chinese', status: 'pinned', ...card } },
+  }
+}
+
+describe('a pinned memory change, the same pill', () => {
+  it('reads a pinned row, its change, and nothing malformed', () => {
+    expect(readPinnedMemoryRef(pinnedRow({}))).toEqual({ surface: 'pinned', id: 'p1', slot: SLOT, text: 'reply in Chinese', status: 'pinned' })
+    expect(readPinnedMemoryRef(pinnedRow({ status: 'unpinned' }))?.status).toBe('unpinned')
+    // A notice a send gives names no memory text.
+    expect(readPinnedMemoryRef(pinnedRow({ status: 'deleted', text: undefined }))?.status).toBe('deleted')
+    expect(readPinnedMemoryRef(pinnedRow({ text: '' }))).toBeNull()
+    expect(readPinnedMemoryRef(pinnedRow({ status: 'bogus' }))).toBeNull()
+    // A full block's line names the memories it left out, and needs them.
+    expect(readPinnedMemoryRef(pinnedRow({ status: 'left_out', text: '“a”, “b”' }))?.status).toBe('left_out')
+    expect(readPinnedMemoryRef(pinnedRow({ status: 'left_out', text: '' }))).toBeNull()
+    // A left-out line keeps every name a long list carries; other rows stay short.
+    const names = Array.from({ length: 20 }, (_, n) => `“memory number ${n} with a forty-char label”`).join(', ')
+    expect(readPinnedMemoryRef(pinnedRow({ status: 'left_out', text: names }))?.text).toBe(names)
+    expect(readPinnedMemoryRef(pinnedRow({ status: 'pinned', text: names }))?.text.length).toBe(300)
+    expect(readPinnedMemoryRef({ ...pinnedRow({}), role: 'notice' })).toBeNull()
+    expect(readLessonSavedRef(pinnedRow({}))).toBeNull()
+  })
+
+  it('draws the change with nothing to press', () => {
+    renderRow(pinnedRow({ status: 'unpinned' }))
+    const card = screen.getByTestId('conversation-card')
+    expect(card).toHaveAttribute('data-card-surface', 'pinned')
+    expect(screen.getByTestId('pinned-memory-row')).toHaveAttribute('data-pinned-status', 'unpinned')
+    expect(card.querySelector('a, button')).toBeNull()
+  })
+
+  it('shows the full entry on keyboard focus of the pill', () => {
+    renderRow(pinnedRow({}))
+    const pill = screen.getByTestId('pinned-memory-pill')
+    expect(pill).toHaveAttribute('tabindex', '0')
+    fireEvent.focus(pill)
+    expect(screen.getByRole('tooltip')).toHaveTextContent(screen.getByTestId('pinned-memory-text').textContent ?? '')
+  })
+})
+
+describe('a host without the card stores', () => {
+  it('draws a pinned change as its one-line text, and a lesson card not at all', () => {
+    const draw = (m: ChatMessage) => {
+      const r = resolveRenderer(m, defaultMessageRenderers)
+      const node = r?.render(m, { messages: [m], index: 0, row: (n: React.ReactNode) => n } as never)
+      return render(<>{node}</>).container
+    }
+    expect(draw(pinnedRow({}))).toHaveTextContent('Pinned: reply in Chinese')
+    // A row written before the card, as a notice, still draws as one.
+    const old = { ...pinnedRow({}), role: 'notice', content: 'Pinned: reply in Chinese', meta: { kind: 'pinned_memory_notice', reason: 'changed' } } as ChatMessage
+    expect(draw(old)).toHaveTextContent('Pinned: reply in Chinese')
+    expect(draw(row({})).textContent).toBe('')
   })
 })
