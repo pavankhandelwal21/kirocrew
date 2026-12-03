@@ -179,8 +179,11 @@ FORBIDDEN_BEFORE_THE_LIST = (
 #: word helpers into the owner ``security.argv_floor_ssh_words`` and its option grammar
 #: into the owner ``security.argv_floor_ssh_options``, which the facade imports with the
 #: rest of its owners; the module count rose by those two files and nothing new loads.
+#: Raised by 1 for ``mcp-core`` (516 to 517): ``session_ledger``, which core's list already
+#: loads, imports ``kiro_crew.resolved_pass`` (a stdlib-only module that lets one ledger
+#: call resolve each of its paths once); that one file is the whole rise.
 PACKAGE_MODULE_CEILING = {
-    "mcp-core": 516,
+    "mcp-core": 517,
     "mcp-cron": 380,
     "mcp-guide": 374,
     "mcp-mate": 377,
